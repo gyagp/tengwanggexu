@@ -11,14 +11,13 @@ Scroll.actors = (() => {
     return obj
   }
   const group = (parent, ...p) => add(parent, new T.Group(), ...p)
-  const material = (color, extra) =>
-    new T.MeshStandardMaterial({ color, roughness: 0.79, ...extra })
+  const material = (color, extra) => new T.MeshStandardMaterial({ color, roughness: 0.79, ...extra })
   const brass = material(0xad7335, { metalness: 0.42, roughness: 0.32 })
   const black = material(0x171623),
     hair = material(0x170f11),
     ivory = material(0xf5e4c2),
     jade = material(0x6fbbb3),
-    skin = material(0xb97e64, { side: T.DoubleSide, roughness: 0.68 })
+    skin = material(0xb97b60, { side: T.DoubleSide, roughness: 0.64, vertexColors: true })
   const sphere = new T.SphereGeometry(1, 32, 20)
   const cube = new T.BoxGeometry()
   function ball(parent, mat, x, y, z, w, h, d) {
@@ -66,6 +65,11 @@ Scroll.actors = (() => {
     const index = [0, 1, 2, 5, 3, 4, 5, 3][id]
     const model = portraits[index]
     const atlas = imgs[['poetskin', 'courtfaces', 'generalface'][index >> 1]]
+    if (!poet) {
+      const fitted = Scroll.portrait.create(parent, atlas, index)
+      hairStyle(fitted, false, index, imgs.sleevesilk)
+      return fitted
+    }
     const root = group(parent, 0, 0.617, 0.032)
     const { mid, scale, widths, depth, bottom, eyes, mouth } = model
     const count = 144
@@ -99,7 +103,9 @@ Scroll.actors = (() => {
             0.36 * side -
             0.21 * T.MathUtils.smoothstep(y, 0.04, 0.09) -
             0.2 * (1 - T.MathUtils.smoothstep(y, bottom, bottom + 0.014))
-          col.setRGB(edge, edge, edge)
+          const brim = poet ? 0 : 0.41 * T.MathUtils.smoothstep(y, 0.014, 0.062)
+          const shade = edge * (1 - brim)
+          col.setRGB(shade, shade, shade)
           const e = eyes[x < 0 ? 0 : 1],
             dx = x - e[0],
             dy = y - e[1]
@@ -140,20 +146,20 @@ Scroll.actors = (() => {
     }
     geo.setAttribute('color', new T.Float32BufferAttribute(colours, 3))
     geo.computeVertexNormals()
-    const faceMat = material(0xfff8f2, {
+    const faceMat = material(0xfff6ef, {
       map: atlas,
       vertexColors: true,
-      roughness: 0.54,
+      roughness: 0.53,
       side: T.DoubleSide,
     })
     add(root, new T.Mesh(geo, faceMat))
     root.userData.lips = V(...mouth[0])
-    root.userData.expression = (t, tilt, joy = 0) => {
+    root.userData.expression = (t, tilt, joy = 0, sip = 0) => {
       const phase = 1.41 * t + 0.76 * sin(t * 0.51) + index * 1.31
       const amount = Math.max(0, cos(phase)) ** 148
-      const close = Math.min(1, amount + Math.max(tilt, 0) * 0.84)
-      const look = 0.0013 * Math.tanh(4 * sin(1.08 * t + index)) + 0.0006 * sin(0.7 * t)
-      const gaze = 0.0021 * Math.tanh(3 * tilt) + 0.00055 * sin(2 * t + 0.6)
+      const close = Math.min(1, amount + Math.max(tilt, 0) * 0.84 + sip * 0.39)
+      const look = (0.0013 * Math.tanh(4 * sin(1.08 * t + index)) + 0.0006 * sin(0.7 * t)) * (1 - sip)
+      const gaze = 0.0021 * Math.tanh(3 * tilt) + 0.00055 * sin(2 * t + 0.6) + sip * 0.0013
       const brow = 0.0013 * sin(0.84 * t + index) - 0.001 * close + 0.0009 * joy
       for (const [k, y, w] of brows) position.setY(k, y + brow * w)
       for (const [k, y, z, v, strength, dy, u, iris] of blink) {
@@ -163,7 +169,8 @@ Scroll.actors = (() => {
         uv.setX(k, u + (look * iris * (1 - b)) / (scale * atlas.image.width))
         uv.setY(
           k,
-          v + (Math.sign(dy + 0.0014) * b * 0.0059 + gaze * iris * (1 - b)) / (scale * atlas.image.height),
+          v +
+            (Math.sign(dy + 0.0014) * b * 0.0059 + gaze * iris * (1 - b)) / (scale * atlas.image.height),
         )
       }
       for (const [k, x, y, s] of smile) {
@@ -172,32 +179,40 @@ Scroll.actors = (() => {
       }
       position.needsUpdate = uv.needsUpdate = true
     }
-    for (const s of [-1, 1]) {
-      const ear = group(root, s * 0.073, -0.022, 0.001)
-      ear.rotation.y = s * 0.72
-      const shell = new T.SphereGeometry(1, 30, 28)
-      const { position: p, uv } = shell.attributes
-      for (let j = 0; j < p.count; j++) {
-        const x = p.getX(j),
-          y = p.getY(j),
-          z = p.getZ(j)
-        p.setXYZ(
-          j,
-          0.014 * x + s * 0.004 * y,
-          y * 0.029,
-          z * (0.008 + 0.003 * sin(6 * y) - 0.003 * cos(x * 5)),
-        )
-        uv.setXY(j, uvx(s * 0.08 + x * 0.006 + s * y * 0.004), uvy(-0.023 + 0.022 * y))
-      }
-      shell.computeVertexNormals()
-      add(ear, new T.Mesh(shell, material(0xf4dbcc, { map: atlas })))
-    }
-    hairStyle(root, poet, index)
+    add(root, new T.Mesh(cut('ear'), skin))
+    hairStyle(root, poet, index, imgs.sleevesilk)
     return root
   }
 
-  function hairStyle(root, poet, index) {
-    const cap = material(0x18161b, { roughness: 0.89 })
+  // Blender control meshes are evaluated and baked once in atelier.py.
+  // Every guest shares these buffers, including the contact shadows.
+  const patterns = new Map()
+  function cut(name) {
+    if (patterns.has(name)) return patterns.get(name)
+    const data = Scroll.costume[name]
+    const bytes = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0))
+    const positions = Float32Array.from(new Int16Array(bytes(data.position).buffer), (x) => x * 0.00001)
+    const colors = []
+    const uv = []
+    for (const [i, shade] of bytes(data.ao).entries()) {
+      const x = positions[i * 3],
+        y = positions[i * 3 + 1],
+        z = positions[i * 3 + 2]
+      const k = shade / 255
+      colors.push(k, k, k)
+      uv.push(0.5 + x * 2.1 + z * 0.43, y * 3.6 + 0.22)
+    }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.BufferAttribute(positions, 3))
+    g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    g.setIndex(new T.BufferAttribute(new Uint16Array(bytes(data.index).buffer), 1))
+    g.computeVertexNormals()
+    patterns.set(name, g)
+    return g
+  }
+
+  function hairStyle(root, poet, index, silk) {
     ball(root, hair, 0, 0.019, -0.058, 0.083, 0.109, 0.085)
     ball(root, hair, 0, 0.087, -0.022, 0.081, 0.052, 0.103)
     const strands = [],
@@ -216,9 +231,25 @@ Scroll.actors = (() => {
     }
     const strandColor = new T.Color()
     for (const side of [-1, 1]) {
-      const lock = ball(root, hair, side * 0.071, 0.039, 0.009, 0.011, 0.057, 0.033)
+      const lock = ball(root, hair, side * 0.069, 0.042, 0.002, 0.011, 0.051, 0.041)
+      for (let j = 0; j < 240; j++) {
+        const f = rand()
+        const z = 0.017 + rand() * 0.017
+        const x = side * (0.073 + 0.006 * f)
+        const h = 0.004 + 0.028 * rand() - 0.009 * f
+        strandColor.setHex(rand() < (index === 1 ? 0.09 : 0.02) ? 0x4b392b : 0x1e1310)
+        strand(
+          [
+            V(x * 0.87, 0.069, z + 0.013),
+            V(x, 0.038, z + 0.003),
+            V(x, 0.009, z),
+            V(x * 0.947, -h, z - 0.008 * f),
+          ],
+          strandColor,
+        )
+      }
       lock.rotation.z = side * 0.047
-      for (let j = 0; j < 570; j++) {
+      for (let j = 0; j < (poet ? 570 : 0); j++) {
         const a = rand()
         const x = side * (0.075 * a)
         const top = 0.085 - 0.026 * a * a + 0.012 * rand() + 0.003 * sin(11 * a)
@@ -236,24 +267,24 @@ Scroll.actors = (() => {
         )
       }
       if (index === 1 || index === 4 || index === 2) {
-        for (let j = 0; j < 270; j++) {
+        for (let j = 0; j < 590; j++) {
           const a = rand(),
-            x = side * 0.049 * a,
-            y = -0.104 + 0.023 * a - 0.013 * rand()
+            x = side * 0.051 * a,
+            y = -0.097 + 0.023 * a * a - 0.012 * rand()
           const h =
-            (index === 2 ? 0.039 : index === 1 ? 0.027 : 0.032) *
-            (0.7 + 0.44 * rand()) *
+            (index === 2 ? 0.031 : index === 1 ? 0.051 : 0.031) *
+            (0.59 + 0.48 * rand()) *
             (1 - 0.62 * a * a)
-          const z = 0.073 - 0.026 * a * a + 0.004 * rand()
+          const z = 0.076 - 0.023 * a * a + 0.009 * rand()
           strandColor.setHex(
-            rand() < (index === 1 ? 0.14 : 0.052) ? 0x786a58 : rand() > 0.5 ? 0x39251a : 0x1b110c,
+            rand() < (index === 1 ? 0.19 : 0.052) ? 0x53473d : rand() > 0.5 ? 0x39251a : 0x1b110c,
           )
           strand(
             [
               V(x, y, z),
-              V(x * 0.96, y - 0.012, z + 0.002),
-              V(x * 0.84, y - h * 0.7, z - 0.006),
-              V(x * 0.64 + 0.002 * sin(j), y - h, z - 0.01),
+              V(x * 0.93 + 0.0013 * sin(50 * a), y - 0.009, z + 0.0025 + 0.002 * cos(j)),
+              V(x * 0.81 + 0.0015 * cos(49 * a), y - h * 0.69, z + 0.002 * sin(j)),
+              V(x * 0.69 + 0.003 * sin(j) + 0.002 * sin(41 * a), y - h, z + 0.007 * rand()),
             ],
             strandColor,
           )
@@ -308,36 +339,36 @@ Scroll.actors = (() => {
           r.rotation.set(0.36 + 0.15 * sin(2 * t + i), 0.15, 0.33 * sin(t * 1.34 + i)),
         )
     } else {
-      ball(root, cap, 0, 0.113, -0.026, 0.104, 0.066, 0.133)
-      const band = rod(root, cap, V(0, 0.066, -0.009), V(0, 0.119, -0.009), 0.093, 0.103, 52)
-      const piping = material(0x302420, { roughness: 0.65 })
-      for (const y of [0.07, 0.103, 0.116]) {
-        const seam = add(
-          root,
-          new T.Mesh(new T.TorusGeometry(0.094 + (y - 0.07) * 0.18, 0.0013, 6, 64), piping),
-          0,
-          y,
-          -0.009,
-        )
-        seam.rotation.x = PI / 2
-        seam.scale.y = 1.26
-      }
-      band.scale.z = 1.26
-      for (const s of [-1, 1]) {
-        ball(root, cap, s * 0.039, 0.151, -0.068, 0.058, 0.039, 0.079)
-        line(
-          root,
-          cap,
-          0.012,
-          [s * 0.056, 0.096, -0.097],
-          [s * 0.135, 0.093, -0.144],
-          [s * 0.179, 0.067, -0.181],
-          [s * 0.19, 0.018, -0.228],
-        )
-      }
+      const tied = group(root, 0, -0.003, 0)
+      tied.rotation.z = 0.012 * sin(index * 2.2)
+      tied.scale.y = [0.95, 0.89, 0.83, 0.85, 0.86, 0.79][index]
+      const shaded = { vertexColors: true, side: T.DoubleSide }
+      const fabric = new T.MeshPhysicalMaterial({
+        ...shaded,
+        map: silk,
+        color: 0x453e42,
+        roughness: 0.77,
+        bumpMap: silk,
+        bumpScale: 0.0004,
+        sheen: 0.34,
+        sheenColor: 0x92817b,
+        sheenRoughness: 0.64,
+      })
+      add(tied, new T.Mesh(cut('silk'), fabric))
+      add(tied, new T.Mesh(cut('cord'), material(0x51331e, shaded)))
       if (index === 1 || index === 4) {
-        ball(root, brass, 0, 0.092, 0.111, 0.012, 0.014, 0.003)
-        ball(root, jade, 0, 0.092, 0.114, 0.008, 0.011, 0.003)
+        add(
+          tied,
+          new T.Mesh(
+            cut('inlay'),
+            material(0xdfaa58, {
+              ...shaded,
+              roughness: 0.4,
+              metalness: 0.51,
+            }),
+          ),
+        )
+        ball(tied, jade, 0, 0.077, 0.114, 0.006, 0.008, 0.004)
       }
     }
     const geo = new T.BufferGeometry()
@@ -351,9 +382,36 @@ Scroll.actors = (() => {
     )
   }
 
-  function cup(parent) {
+  function wineSurface() {
+    const { uv, normalWorld, positionWorld, cameraPosition, vec3, smoothstep } = T.TSL
+    const wine = new T.MeshStandardNodeMaterial({ color: 0x4a1907, roughness: 0.21 })
+    const p = uv().sub(0.5).mul(2)
+    const r = p.length()
+    const film = smoothstep(0.92, 1, r)
+    // The shallow edge transmits more lantern light. A thin meniscus
+    // reflects the tall windows at grazing angles.
+    const ray = positionWorld.sub(cameraPosition).normalize().reflect(normalWorld)
+    const pane = ray.x.mul(1.3).add(p.x.mul(0.42)).add(p.y.mul(0.09))
+    const sky = smoothstep(0.025, 0.24, pane.abs())
+      .oneMinus()
+      .mul(smoothstep(0.03, 0.35, ray.y))
+    const mullions = smoothstep(0.58, 0.91, pane.mul(51).cos()).oneMinus()
+    const highlight = sky.mul(mullions).mul(0.36)
+    const edge = film.mul(film.oneMinus()).mul(p.y.add(1.2))
+    wine.emissiveNode = vec3(0.32, 0.106, 0.019)
+      .mul(r.pow(3).mul(0.39).add(edge))
+      .add(vec3(0.74, 0.54, 0.34).mul(highlight))
+    return wine
+  }
+  const wine = wineSurface()
+  function cup(parent, held = false) {
     const obj = group(parent)
-    const porcelain = material(0xb2c8ae, { roughness: 0.23 })
+    const porcelain = new T.MeshPhysicalMaterial({
+      color: 0xabc2a9,
+      roughness: 0.29,
+      clearcoat: 0.46,
+      clearcoatRoughness: 0.13,
+    })
     const profile = [
       [0.001, 0],
       [0.034, 0],
@@ -369,33 +427,93 @@ Scroll.actors = (() => {
       [0.027, 0.056],
       [0.001, 0.051],
     ]
-    add(
-      obj,
-      new T.Mesh(
-        new T.LatheGeometry(
-          profile.map((p) => new T.Vector2(...p)),
-          36,
-        ),
-        porcelain,
-      ),
-    )
+    // Lathe the foot, fluted bowl and lip as one piece. The inside stays
+    // circular, so the free surface can follow the actual tilt.
+    const sections = []
+    for (let row = 0; row < profile.length - 1; row++) {
+      const [r, y] = profile[row],
+        [r1, y1] = profile[row + 1]
+      const n = row >= 4 && row <= 7 ? 6 : 1
+      for (let j = 0; j < n; j++)
+        sections.push(new T.Vector2(T.MathUtils.lerp(r, r1, j / n), T.MathUtils.lerp(y, y1, j / n)))
+    }
+    sections.push(new T.Vector2(...profile.at(-1)))
+    const bowl = new T.LatheGeometry(sections, held ? 96 : 48)
+    const points = bowl.attributes.position
+    const glaze = []
+    const contact = held ? atob(Scroll.grip.contact) : null
+    const outer = sections.findIndex((p) => p.y === 0.099)
+    for (let k = 0; k < points.count; k++) {
+      const x = points.getX(k),
+        y = points.getY(k),
+        z = points.getZ(k)
+      const theta = Math.atan2(x, z)
+      const exterior = k % sections.length <= outer
+      const relief = exterior ? Math.sin(PI * T.MathUtils.clamp((y - 0.045) / 0.054, 0, 1)) ** 2 : 0
+      const flute = (0.5 + 0.5 * cos(16 * theta)) ** 2 * relief
+      points.setXYZ(k, x * (1 - 0.024 * flute), y, z * (1 - 0.024 * flute))
+      const column = Math.floor(k / sections.length) % 96
+      const occlusion =
+        contact && exterior ? contact.charCodeAt(100 * column + Math.round(y * 1000)) / 255 : 1
+      const shadow = exterior
+        ? (1 - 0.35 * flute) * occlusion
+        : 0.47 + 0.48 * T.MathUtils.smoothstep(y, 0.064, 0.099)
+      const foot = 1 - 0.27 * (1 - T.MathUtils.smoothstep(y, 0.005, 0.038))
+      glaze.push(foot * shadow * 0.93, foot * shadow, foot * shadow * 0.96)
+    }
+    bowl.setAttribute('color', new T.Float32BufferAttribute(glaze, 3))
+    bowl.computeVertexNormals()
+    porcelain.vertexColors = true
+    // Keep the baked finger shadows fixed to the grip as the wrist turns.
+    const ceramic = add(obj, new T.Mesh(bowl, porcelain))
+    if (held) obj.userData.ceramic = ceramic
+    if (held) {
+      for (const [h, r] of [
+        [0.005, 0.034],
+        [0.043, 0.0175],
+        [0.094, 0.053],
+      ]) {
+        const line = add(obj, new T.Mesh(new T.TorusGeometry(r, 0.00072, 6, 72), brass), 0, h, 0)
+        line.rotation.x = PI / 2
+      }
+    }
     const rim = add(obj, new T.Mesh(new T.TorusGeometry(0.052, 0.0012, 8, 56), brass), 0, 0.099, 0)
     rim.rotation.x = PI / 2
-    const wine = rod(
-      obj,
-      material(0x471a08, { roughness: 0.17 }),
-      V(0, 0.087, 0),
-      V(0, 0.089, 0),
-      0.047,
-      0.047,
-      48,
-    )
-    obj.userData.surface = (angle) => {
-      wine.rotation.x = -angle
-      const tilt = Math.abs(Math.sin(angle))
-      wine.position.y = 0.089 - tilt * 0.033
-      wine.scale.set(1 - tilt * 0.31, 1, 1 - tilt * 0.16)
+    // Intersect the horizontal liquid surface with the inner bowl profile.
+    // A scaled cylinder would poke through the tapered porcelain on a sip.
+    const disk = new T.CircleGeometry(0.045, 48)
+    disk.rotateX(-PI / 2)
+    add(obj, new T.Mesh(disk, wine))
+    const pts = disk.attributes.position
+    const inside = profile.slice(9).reverse()
+    obj.userData.surface = (normal, drunk = 0) => {
+      const slopeX = normal ? -normal.x / normal.y : 0
+      const slopeZ = normal ? -normal.z / normal.y : 0
+      const center = Math.min(0.089 - 0.011 * drunk, 0.0988 - 0.049 * Math.hypot(slopeX, slopeZ))
+      pts.setXYZ(0, 0, center, 0)
+      for (let j = 1; j < pts.count; j++) {
+        const a = ((j - 1) * PI) / 24
+        const dz = -sin(a),
+          dx = cos(a)
+        const slope = slopeX * dx + slopeZ * dz
+        let radius = 0.049
+        for (let i = 1; i < inside.length; i++) {
+          const [r0, h0] = inside[i - 1],
+            [r1, h1] = inside[i]
+          const m = (r1 - r0) / (h1 - h0)
+          const r = (r0 + m * (center - h0)) / (1 - m * slope)
+          if (r >= r0 && r <= r1) {
+            radius = r
+            break
+          }
+        }
+        radius += 0.00018
+        pts.setXYZ(j, dx * radius, center + slope * radius, dz * radius)
+      }
+      pts.needsUpdate = true
+      disk.computeVertexNormals()
     }
+    obj.userData.surface(null)
     return obj
   }
   function tailored(parent, mat, sections, front, fold = 0.04) {
@@ -431,13 +549,17 @@ Scroll.actors = (() => {
   function costume(body, root, imgs, color, standing) {
     const tint = new T.Color(color)
     const silken = (map, amount) =>
-      material(tint.clone().multiplyScalar(amount), {
+      new T.MeshPhysicalMaterial({
+        color: tint.clone().multiplyScalar(amount),
         map,
         bumpMap: map,
         bumpScale: 0.0009,
         side: T.DoubleSide,
         vertexColors: true,
-        roughness: 0.62,
+        roughness: 0.7,
+        sheen: 0.38,
+        sheenColor: tint.clone().lerp(new T.Color(0xffc88c), 0.35),
+        sheenRoughness: 0.57,
       })
     const torso = silken(imgs.silktailor, 2.4),
       robe = silken(imgs.sleevesilk, 1.79)
@@ -500,13 +622,13 @@ Scroll.actors = (() => {
     }
     neck.geometry.setAttribute('color', new T.Float32BufferAttribute(c, 3))
     neck.geometry.computeVertexNormals()
-    const collar = material(0xab9579, { side: T.DoubleSide })
+    const collar = material(0x937c5b, { side: T.DoubleSide })
     for (const s of [-1, 1]) {
       const path = [
-        [s * 0.046, 0.499, -0.054],
-        [s * 0.067, 0.486, -0.007],
-        [s * 0.061, 0.459, 0.076],
-        [s * 0.034, 0.391, 0.126],
+        [s * 0.033, 0.499, -0.044],
+        [s * 0.058, 0.486, -0.007],
+        [s * 0.055, 0.462, 0.065],
+        [s * 0.029, 0.391, 0.118],
         [s * -0.011, 0.309, 0.146],
         [-s * 0.084, 0.18, 0.149],
         [-s * 0.131, 0.058, 0.098],
@@ -563,50 +685,132 @@ Scroll.actors = (() => {
     return { robe, trim }
   }
 
+  // Rebuild area-weighted normals only around moving vertices. The source
+  // meshes are indexed, with packed XYZ arrays shared by both renderers.
+  function deformNormals(geo, moved) {
+    const index = geo.index.array
+    const pos = geo.attributes.position.array
+    const normal = geo.attributes.normal
+    const out = normal.array
+    let triangles = index
+    let vertices
+    if (moved) {
+      // Include each neighbour of the moving patch, and every face
+      // contributing to that neighbour's normal, including static faces.
+      const adjacent = new Set(moved)
+      const collect = (patch, append) => {
+        for (let i = 0; i < index.length; i += 3) {
+          const a = index[i],
+            b = index[i + 1],
+            c = index[i + 2]
+          if (patch.has(a) || patch.has(b) || patch.has(c)) append(a, b, c)
+        }
+      }
+      collect(moved, (a, b, c) => adjacent.add(a).add(b).add(c))
+      vertices = Uint32Array.from(adjacent, (k) => 3 * k)
+      const subset = []
+      collect(adjacent, (a, b, c) => subset.push(a, b, c))
+      triangles = new Uint32Array(subset)
+    }
+    const scratch = moved ? new Float32Array(out.length) : out
+    return () => {
+      scratch.fill(0)
+      for (let i = 0; i < triangles.length; i += 3) {
+        const a = 3 * triangles[i],
+          b = 3 * triangles[i + 1],
+          c = 3 * triangles[i + 2]
+        const ux = pos[b] - pos[a],
+          uy = pos[b + 1] - pos[a + 1],
+          uz = pos[b + 2] - pos[a + 2]
+        const vx = pos[c] - pos[a],
+          vy = pos[c + 1] - pos[a + 1],
+          vz = pos[c + 2] - pos[a + 2]
+        const x = uy * vz - uz * vy,
+          y = uz * vx - ux * vz,
+          z = ux * vy - uy * vx
+        for (let j = i; j < i + 3; j++) {
+          const k = 3 * triangles[j]
+          scratch[k] += x
+          scratch[k + 1] += y
+          scratch[k + 2] += z
+        }
+      }
+      const count = vertices ? vertices.length : normal.count
+      for (let j = 0; j < count; j++) {
+        const k = vertices ? vertices[j] : 3 * j
+        const x = scratch[k],
+          y = scratch[k + 1],
+          z = scratch[k + 2]
+        const length = Math.sqrt(x * x + y * y + z * z) || 1
+        out[k] = x / length
+        out[k + 1] = y / length
+        out[k + 2] = z / length
+      }
+      normal.needsUpdate = true
+    }
+  }
+
   const handsCache = new Map()
   function hand(parent, s, mode, imgs) {
-    const kind =
-      mode === 'cup' && s === -1
-        ? 'cup'
-        : s === 1 && ['brush', 'bow', 'rest'].includes(mode)
-          ? 'open'
-          : 'grip'
-    const data = handsData[kind]
+    const pouring = mode === 'cup'
+    const kind = pouring
+      ? s === -1
+        ? 'hold'
+        : 'offer'
+      : s === 1 && ['brush', 'bow', 'rest'].includes(mode)
+        ? 'open'
+        : 'grip'
+    const data = pouring ? Scroll.grip[kind] : handsData[kind]
     const root = group(parent)
     const palm = group(root)
     palm.scale.x = s
     if (!handsCache.has(kind)) {
       const unpack = (v) => Uint8Array.from(atob(v), (c) => c.charCodeAt(0))
-      const positions = Float32Array.from(new Int16Array(unpack(data.vertices).buffer), (v) => v * 0.00001)
+      const positions = Float32Array.from(
+        new Int16Array(unpack(pouring ? data.position : data.vertices).buffer),
+        (v) => v * 0.00001,
+      )
       const colors = [],
         uv = []
       const geom = new T.BufferGeometry()
       const shade = unpack(data.shade)
+      const nails = pouring ? unpack(Scroll.grip.nail) : null
       for (let i = 0; i < shade.length; i++) {
         const x = positions[3 * i],
           y = positions[3 * i + 1],
           z = positions[3 * i + 2]
-        const a = shade[i] / 255
-        colors.push(a, a * 0.92, a * 0.9)
+        const a = 0.11 + (0.89 * shade[i]) / 255
+        const nail = nails ? nails[i] / 255 : 0
+        colors.push(a * (1 + nail * 0.23), a * (0.92 + nail * 0.19), a * (0.9 + nail * 0.3))
         // Use the same skin grain and pigmentation as the forehead.
-        uv.push(0.25 + x * 0.97 + z * 0.23, 0.656 + y * 0.63 + z * 0.075)
+        uv.push(0.25 + x * 0.78 + z * 0.21, 0.67 + y * 0.53 + z * 0.05)
       }
       geom.setAttribute('position', new T.BufferAttribute(positions, 3))
       geom.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
       geom.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-      geom.setIndex(new T.BufferAttribute(new Uint16Array(unpack(data.index).buffer), 1))
+      geom.setIndex(
+        new T.BufferAttribute(
+          new Uint16Array(unpack(pouring ? Scroll.grip.index : data.index).buffer),
+          1,
+        ),
+      )
       geom.computeVertexNormals()
       handsCache.set(kind, geom)
     }
-    add(
+    const mesh = add(
       palm,
       new T.Mesh(
-        handsCache.get(kind),
-        material(0xdecdc6, { vertexColors: true, map: imgs.poetskin, side: T.DoubleSide }),
+        pouring ? handsCache.get(kind).clone() : handsCache.get(kind),
+        material(0xe2ccc0, {
+          vertexColors: true,
+          map: imgs.poetskin,
+          side: T.DoubleSide,
+          roughness: 0.61,
+        }),
       ),
     )
     const nail = material(0xc68879, { roughness: 0.47 })
-    for (const [ax, ay, az, bx, by, bz, r] of data.nails) {
+    for (const [ax, ay, az, bx, by, bz, r] of data.nails ?? []) {
       const along = V(bx - ax, by - ay, bz - az).normalize()
       const normal = along
         .clone()
@@ -616,28 +820,139 @@ Scroll.actors = (() => {
         .addScaledVector(normal, r * 0.77)
         .addScaledVector(along, -3.3)
         .multiplyScalar(0.001)
-      const n = ball(palm, nail, ...p.toArray(), 0.006, r * 0.00057, 0.00125)
+      const n = ball(palm, nail, ...p.toArray(), 0.006, r * 0.00059, 0.00148)
       n.quaternion.setFromUnitVectors(V(1, 0, 0), along)
     }
     const anchor = V(...data.anchor).multiplyScalar(0.001)
     anchor.x *= s
     root.userData.wrist = anchor
+    if (pouring) {
+      // Turn the forearm into the sleeve, with a
+      // gradual blend through the carpal region. Keep all digits rigid.
+      const rest = handsCache.get(kind).attributes.position
+      const g = mesh.geometry
+      const back = s < 0 ? V(-0.16, -0.04, -1).normalize() : V(0, 0, -1)
+      const axis = V(),
+        q = new T.Quaternion(),
+        offset = V()
+      const weights = []
+      for (let k = 0; k < rest.count; k++) {
+        offset.fromBufferAttribute(rest, k)
+        offset.x *= s
+        const d = offset.sub(anchor).dot(back)
+        if (d > -0.031) weights.push([k, offset.clone(), T.MathUtils.smoothstep(d, -0.031, 0.026)])
+      }
+      const pads = []
+      if (kind === 'offer') {
+        const colors = handsCache.get(kind).attributes.color
+        const delta = V(),
+          normal = V(),
+          foot = V()
+        for (let k = 0; k < rest.count; k++) {
+          if (rest.getZ(k) > 0.042 && rest.getX(k) < 0.004) pads.push(k)
+        }
+        // Work in palm space. Only compress the soft pads inside the
+        // foot ring, feathering the pressure just beyond its edge.
+        root.userData.support = (base, up, position) => {
+          q.copy(root.quaternion).invert()
+          normal.copy(up).applyQuaternion(q)
+          foot.subVectors(base, position).applyQuaternion(q)
+          for (const k of pads) {
+            offset.fromBufferAttribute(rest, k)
+            delta.subVectors(offset, foot)
+            const height = delta.dot(normal)
+            const radius = delta.addScaledVector(normal, -height).length()
+            const weight = 1 - T.MathUtils.smoothstep(radius, 0.0276, 0.035)
+            offset.addScaledVector(normal, -weight * Math.max(0, height))
+            g.attributes.position.setXYZ(k, offset.x, offset.y, offset.z)
+            const shade = 1 - 0.55 * weight * T.MathUtils.smoothstep(height, -0.014, 0)
+            g.attributes.color.setXYZ(
+              k,
+              colors.getX(k) * shade,
+              colors.getY(k) * shade,
+              colors.getZ(k) * shade,
+            )
+          }
+          g.attributes.color.needsUpdate = true
+        }
+      }
+      const updateNormals = deformNormals(g, new Set([...pads, ...weights.map(([k]) => k)]))
+      const joint = new T.Quaternion()
+      root.userData.flex = (direction) => {
+        axis.copy(direction).negate().applyQuaternion(q.copy(root.quaternion).invert())
+        const end = q.setFromUnitVectors(back, axis)
+        for (const [k, p, w] of weights) {
+          joint.identity().slerp(end, w)
+          offset.copy(p).applyQuaternion(joint).add(anchor)
+          g.attributes.position.setXYZ(k, s * offset.x, offset.y, offset.z)
+        }
+        g.attributes.position.needsUpdate = true
+        updateNormals()
+      }
+    }
     if (kind === 'open') root.rotation.z = -s * 1.39
     return root
   }
 
+  // A two-bone arm solves the wrist constraint in torso space. The outward
+  // pole keeps the elbow below the cup during a sip, even on a backward seek.
+  function armRig(body, side) {
+    const [humerus, forearm] = Scroll.anatomy.arm
+    const joint = (parent, label, length) => {
+      const bone = add(parent, new T.Bone(), 0, 0, length)
+      bone.name = (side < 0 ? 'Right' : 'Left') + label
+      return bone
+    }
+    const upper = joint(body, 'Shoulder', 0)
+    const lower = joint(upper, 'Elbow', humerus)
+    const hand = joint(lower, 'Wrist', forearm)
+    const forward = V(0, 0, 1)
+    const reach = V(),
+      pole = V(),
+      elbow = V(),
+      local = V()
+    const inverse = new T.Quaternion()
+    const shoulder = upper.position
+
+    return (target) => {
+      const raise = T.MathUtils.smoothstep(target.y, 0.27, 0.55)
+      shoulder.set(side * (0.173 - 0.013 * raise), 0.362 + 0.022 * raise, 0.008 + 0.028 * raise)
+      reach.subVectors(target, shoulder)
+      const d = T.MathUtils.clamp(
+        reach.length(),
+        Math.abs(humerus - forearm) + 0.0001,
+        humerus + forearm - 0.0001,
+      )
+      reach.normalize()
+      pole.set(side * (0.48 + 0.28 * raise), -1.12, 0.3 + 0.15 * raise)
+      pole.addScaledVector(reach, -pole.dot(reach)).normalize()
+      const along = (d * d + humerus * humerus - forearm * forearm) / (2 * d)
+      const radius = Math.sqrt(Math.max(0, humerus * humerus - along * along))
+      elbow.copy(shoulder).addScaledVector(reach, along).addScaledVector(pole, radius)
+      upper.quaternion.setFromUnitVectors(forward, local.subVectors(elbow, shoulder).normalize())
+      inverse.copy(upper.quaternion).invert()
+      local.copy(shoulder).addScaledVector(reach, d).sub(elbow).normalize().applyQuaternion(inverse)
+      lower.quaternion.setFromUnitVectors(forward, local)
+      upper.updateMatrix()
+      lower.updateMatrix()
+      local.copy(hand.position).applyMatrix4(lower.matrix).applyMatrix4(upper.matrix)
+      return { shoulder, elbow, wrist: local }
+    }
+  }
+
   // A swept elliptical section follows shoulder, elbow and wrist each frame.
-  function sleeve(root, cloth, trim, s, standing) {
-    const segments = 20,
-      n = 32
+  function sleeve(root, cloth, trim, s, standing, longWrist) {
+    const segments = 40,
+      n = 48
     const geo = new T.PlaneGeometry(1, 1, n, segments)
+    const updateNormals = deformNormals(geo)
     const p = geo.attributes.position
     const colors = []
     for (let j = 0; j <= segments; j++)
       for (let i = 0; i <= n; i++) {
         const k = j * (n + 1) + i
         geo.attributes.uv.setXY(k, j / segments, i / n)
-        const b = 0.62 + 0.42 * cos((i / n) * 2 * PI)
+        const b = 0.81 + 0.12 * sin((i / n) * 10 * PI) - 0.12 * sin((PI * j) / segments)
         colors.push(b, b, b)
       }
     geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -669,47 +984,83 @@ Scroll.actors = (() => {
         const a = (i * PI) / 32,
           b = 0.65 + 0.28 * sin(a * 5) + 0.09 * cos(a * 3)
         const w = r * (1 + 0.07 * cos(5 * a) + 0.041 * sin(8 * a))
-        shell.attributes.position.setXYZ(j * 65 + i, w * sin(a), y + 0.004 * sin(a * 3), w * cos(a) * 1.25)
+        shell.attributes.position.setXYZ(
+          j * 65 + i,
+          w * sin(a),
+          y + 0.004 * sin(a * 3),
+          w * cos(a) * 1.25,
+        )
         shades.push(...palette[m].clone().multiplyScalar(b).toArray())
       }
     })
     shell.setAttribute('color', new T.Float32BufferAttribute(shades, 3))
     shell.computeVertexNormals()
     add(cuff, new T.Mesh(shell, material(0xffffff, { side: T.DoubleSide, vertexColors: true })))
-    ball(cuff, material(0x623a2c), 0, -0.012, 0, 0.025, 0.045, 0.026)
-    const shoulder = V(s * 0.142, 0.354, 0)
+    if (!longWrist) ball(cuff, material(0x854939), 0, 0.008, 0, 0.026, 0.061, 0.027)
+    const solve = armRig(root, s)
+    const previous = V(),
+      transport = new T.Quaternion(),
+      basis = new T.Matrix4()
+    const start = V(),
+      end = V(),
+      center = V(),
+      tangent = V(),
+      inset = V()
     return (target, t) => {
-      const elbow = V(s * 0.3, 0.114 + target.y * 0.21, target.z * 0.54)
-      const axis = target.clone().sub(elbow).normalize()
-      const stop = target.clone().addScaledVector(axis, -0.029)
-      const path = new T.QuadraticBezierCurve3(
-        shoulder,
-        elbow.clone().multiplyScalar(1.6).sub(shoulder.clone().lerp(stop, 0.5).multiplyScalar(0.6)),
-        stop,
-      )
+      const { shoulder, elbow, wrist } = solve(target)
+      const axis = wrist.clone().sub(elbow).normalize()
+      const lift = T.MathUtils.smoothstep(wrist.y, 0.27, 0.49)
+      const stop = wrist.clone().addScaledVector(axis, -0.033 - 0.022 * lift)
+      inset.set(s * 0.113, 0.339, 0.001)
+      // Round the fabric over the elbow, preserving straight upper and lower arms.
+      start.copy(elbow).lerp(shoulder, 0.52)
+      end.copy(elbow).lerp(stop, 0.52)
+      const cap = new T.QuadraticBezierCurve3(inset, shoulder, start)
+      const bend = new T.QuadraticBezierCurve3(start, elbow, end)
       const across = V(0, 1, 0),
         norm = V(),
         v = V(),
         up = V()
       for (let j = 0; j <= segments; j++) {
         const f = j / segments
-        const center = path.getPoint(f)
-        const tangent = path.getTangent(f)
-        norm.crossVectors(across, tangent).normalize()
+        if (f < 0.27) {
+          cap.getPoint(f / 0.27, center)
+          cap.getTangent(f / 0.27, tangent)
+        } else if (f > 0.76) {
+          center.copy(end).lerp(stop, (f - 0.76) / 0.24)
+          tangent.copy(axis)
+        } else {
+          const u = (f - 0.27) / 0.49
+          bend.getPoint(u, center)
+          bend.getTangent(u, tangent)
+        }
+        // Transport the frame from the shoulder. Taking a fresh cross
+        // product with gravity at each ring flips the silk on vertical arms.
+        if (j === 0) norm.crossVectors(across, tangent).normalize()
+        else norm.applyQuaternion(transport.setFromUnitVectors(previous, tangent))
+        previous.copy(tangent)
         up.crossVectors(tangent, norm).normalize()
-        const rad = 0.089 + 0.022 * sin(PI * f) - 0.033 * f
+        const shoulderFit = T.MathUtils.smoothstep(f, 0, 0.205)
+        const rad = (0.084 + 0.019 * sin(PI * f) - 0.026 * f) * (0.57 + 0.43 * shoulderFit)
+        const hem = T.MathUtils.smoothstep(f, 0.78, 0.96)
+        const bunch = lift * Math.exp(-((f - 0.68) ** 2) / 0.019)
+        const sag = sin(f * PI) ** 2 * (0.062 + 0.015 * lift + 0.003 * sin(t * 1.4 + s)) * (1 - hem)
         for (let i = 0; i <= n; i++) {
           const a = (i / n) * 2 * PI
-          const k =
+          const folds =
             rad *
             (1 +
-              0.076 * sin(9 * a + f * 6 + t * 0.19) +
+              0.076 * sin(9 * a + f * 6 + 0.27 * sin(t * 0.85 + s)) +
               0.061 * cos(f * PI * 8 + sin(a) * 3) +
+              bunch * (0.06 + 0.08 * cos(PI * f * 17 + sin(a) * 3)) +
               0.029 * sin(13 * a + f * 11))
+          const k = T.MathUtils.lerp(folds, 0.059 * (1 + 0.07 * cos(5 * a) - 0.041 * sin(8 * a)), hem)
           v.copy(center)
             .addScaledVector(norm, k * sin(a))
-            .addScaledVector(up, cos(a) * k * (1 + 0.28 * f))
-          v.y -= sin(f * PI) * (0.095 + 0.008 * sin(t * 1.4 + s)) * (1 - cos(a))
+            .addScaledVector(up, cos(a) * k * (1 + 0.25 * f))
+          // Gravity stays vertical as the stitched seam follows the arm.
+          const top = T.MathUtils.clamp((v.y - center.y) / k, -1, 1)
+          v.y -= sag * (1 - top)
           // Resolve cloth against the desktop in seat space even during a bow.
           if (!standing) {
             const h = cos(root.rotation.x) * v.y - sin(root.rotation.x) * v.z
@@ -722,9 +1073,10 @@ Scroll.actors = (() => {
         }
       }
       p.needsUpdate = true
-      geo.computeVertexNormals()
+      updateNormals()
       cuff.position.copy(stop)
-      cuff.quaternion.setFromUnitVectors(across, axis)
+      cuff.quaternion.setFromRotationMatrix(basis.makeBasis(norm.negate(), axis, up))
+      return axis
     }
   }
 
@@ -735,9 +1087,11 @@ Scroll.actors = (() => {
     const poet = id === 0
     const { robe, trim } = costume(body, root, imgs, color, standing)
     const face = head(body, imgs, id, poet)
-    const sleeves = [-1, 1].map((s) => sleeve(body, robe, trim, s, standing))
+    const sleeves = [-1, 1].map((s) => sleeve(body, robe, trim, s, standing, mode === 'cup'))
     const hands = [-1, 1].map((s) => hand(body, s, mode, imgs))
-    const vessel = mode === 'cup' ? cup(hands[0]) : null
+    const vessel = mode === 'cup' ? cup(hands[0], true) : null
+    const roll = new T.Quaternion(),
+      vertical = V(0, 1, 0)
     if (vessel) {
       vessel.scale.setScalar(0.81)
       vessel.position.y = -0.047
@@ -762,7 +1116,10 @@ Scroll.actors = (() => {
     }
     return {
       root,
-      pose(t, { turn = 0, bow = 0, tilt = 0, lift = 0, tip = null, greet = false } = {}) {
+      pose(
+        t,
+        { turn = 0, bow = 0, tilt = 0, lift = 0, tip = null, greet = false, drunk = 0, glance = 0 } = {},
+      ) {
         const rhythm = sin(t * 1.59 + id)
         body.rotation.x = bow + 0.01 * rhythm
         face.rotation.set(
@@ -772,28 +1129,57 @@ Scroll.actors = (() => {
           'YXZ',
         )
         face.userData.sway?.(t)
-        face.userData.expression(t, tilt, poet ? 0.33 * sin(0.96 * t) + 0.1 : lift)
+        const sip = vessel ? T.MathUtils.smoothstep(lift, 0.84, 1) : 0
+        face.userData.expression(
+          t,
+          tilt,
+          poet ? 0.33 * sin(0.96 * t) + 0.1 : lift * (1 - sip),
+          sip,
+          lift,
+          glance,
+        )
         const positions = [V(-0.137, 0.217 + 0.285 * lift, 0.335 + 0.028 * lift), V(0.176, 0.158, 0.308)]
         if (vessel) {
           // During a sip the inner rim stays on the subject's lower lip.
           const liftCup = T.MathUtils.smoothstep(lift, 0, 0.68)
           const touch = T.MathUtils.smoothstep(lift, 0.49, 0.88)
-          const sip = T.MathUtils.smoothstep(lift, 0.84, 1)
           face.rotation.x += 0.068 * liftCup - 0.194 * sip
           const lip = face.userData.lips.clone().applyQuaternion(face.quaternion).add(face.position)
           const turn = face.rotation.y
-          const angle = -0.065 - 0.41 * sip
-          vessel.userData.surface(angle + body.rotation.x)
+          const angle = -0.052 - 0.39 * sip
           hands[0].rotation.set(angle, turn, 0.037 * (1 - touch), 'YXZ')
-          const rim = V(0, 0.034, -0.044).applyQuaternion(hands[0].quaternion)
+          const orientation = body.quaternion.clone().multiply(hands[0].quaternion)
+          vessel.userData.surface(vertical.clone().applyQuaternion(orientation.invert()), drunk)
+          const rim = V(
+            0,
+            0.099 * vessel.scale.y + vessel.position.y,
+            -0.054 * vessel.scale.z,
+          ).applyQuaternion(hands[0].quaternion)
           positions[0].set(
-            -0.162 + 0.033 * liftCup,
-            0.208 + 0.209 * liftCup,
+            -0.133 + 0.046 * liftCup,
+            0.231 + 0.226 * liftCup,
             0.338 + 0.053 * sin(PI * liftCup),
           )
           positions[0].lerp(lip.sub(rim), touch)
-          positions[1].set(0.131 - 0.181 * liftCup, 0.167 + 0.067 * liftCup, 0.27 + 0.021 * liftCup)
-          hands[1].rotation.z = -0.45 - 0.44 * liftCup
+          // Rest the foot on the opposite palm. Both hands move in cup
+          // space, so contact survives the wrist roll during a drink.
+          const cradle = hands[1]
+          const slide = T.MathUtils.smoothstep(lift, 0.02, 0.39)
+          const up = vertical.clone().applyQuaternion(hands[0].quaternion)
+          const base = positions[0].clone().addScaledVector(up, vessel.position.y)
+          cradle.rotation.set(-0.04 - 0.064 * liftCup, -1.24, -PI / 2, 'YXZ')
+          cradle.quaternion.premultiply(hands[0].quaternion)
+          const support = V(-0.008, 0.006, 0.112).applyQuaternion(cradle.quaternion)
+          positions[1].copy(base).sub(support)
+          positions[1].x += 0.067 * (1 - slide)
+          positions[1].y -= 0.025 * (1 - slide)
+          positions[1].z -= 0.012 * (1 - slide)
+          cradle.userData.support(base, up, positions[1])
+          // Pronate around the vessel axis without moving the rim or liquid.
+          roll.setFromAxisAngle(vertical, 0.38 + 0.34 * touch)
+          hands[0].quaternion.multiply(roll)
+          vessel.quaternion.copy(roll).invert()
+          vessel.userData.ceramic.quaternion.copy(roll)
         }
         if (pen) pen.visible = !greet
         if (greet || mode === 'bow' || mode === 'rest') {
@@ -825,7 +1211,8 @@ Scroll.actors = (() => {
             .clone()
             .applyQuaternion(hands[i].quaternion)
             .add(positions[i])
-          sleeves[i](wrist, t)
+          const direction = sleeves[i](wrist, t)
+          hands[i].userData.flex?.(direction)
         }
       },
     }

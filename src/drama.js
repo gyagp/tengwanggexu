@@ -279,7 +279,8 @@ Scroll.drama = (() => {
         close(0, 1, 1.67 - 0.41 * f, 1.195 - 0.27 * f, 0.739 + 0.127 * f, -0.49 + 0.67 * f)
       } else if (i === 8 || i === 9 || i === 12 || i === 13) {
         const x = [-2.55, -0.85, 0, 0, 0.85, 2.55][i - 8]
-        close(x, -1.67, 1.21, 1.01, 0.864, x < 0 ? 0.61 : -0.59)
+        const toast = i === 12 || i === 13
+        close(x, -1.67, toast ? 1.17 : 1.04, 0.972, toast ? 0.83 : 0.889, x < 0 ? 0.43 : -0.47)
       } else if (i === 10 || i === 11) {
         const k = progress(10, 12)
         eye = V(-1.54 + 2.9 * k, 2.72 - 0.76 * k, 5.52 - 0.8 * k)
@@ -329,10 +330,32 @@ Scroll.drama = (() => {
       })
       row.slice(1).forEach((person, j) => {
         const focused = i === [8, 9, 12, 13][j]
-        const at = T.MathUtils.smoothstep(f, 0.04, 0.62) * (1 - T.MathUtils.smoothstep(f, 0.66, 0.992))
+        // The host acknowledges the guests, brings the cup to his lips,
+        // then tips it. Drive the beats from the narration so seeking works.
+        const beat = (a, b) => T.MathUtils.smoothstep(f, a, b)
+        const drinking = focused && j === 0
+        const at = drinking
+          ? 0.46 * beat(0.03, 0.3) +
+            0.39 * beat(0.32, 0.52) +
+            0.15 * beat(0.52, 0.66) -
+            0.15 * beat(0.68, 0.77) -
+            0.39 * beat(0.77, 0.91) -
+            0.46 * beat(0.81, 1)
+          : beat(0.04, 0.62) * (1 - beat(0.66, 0.992))
         person.pose(clock + j, {
-          turn: 0.14 * sin(clock * 0.71 + j * 3) + (j === 0 ? 0.025 : -0.089),
-          bow: focused ? 0.081 * sin(PI * f) : 0.045 + 0.038 * sin(clock * 1.2 + j),
+          drunk: drinking ? beat(0.61, 0.74) : 0,
+          glance: drinking
+            ? beat(0.17, 0.3) - beat(0.43, 0.6) + 0.7 * (beat(0.77, 0.84) - beat(0.88, 1))
+            : 0,
+          turn: drinking
+            ? 0.24 - 0.21 * beat(0.21, 0.55) + 0.14 * beat(0.8, 1)
+            : 0.14 * sin(clock * 0.71 + j * 3) + (j === 0 ? 0.025 : -0.089),
+          tilt: drinking ? 0.084 * sin(PI * beat(0.25, 0.58)) + 0.05 * beat(0.77, 0.93) : 0,
+          bow: drinking
+            ? 0.03 + 0.068 * sin(PI * beat(0.05, 0.45)) - 0.046 * sin(PI * beat(0.5, 0.81))
+            : focused
+              ? 0.081 * sin(PI * f)
+              : 0.045 + 0.038 * sin(clock * 1.2 + j),
           lift: focused ? at * [1, 0, 0.49, 0.63][j] : 0.064 + 0.057 * sin(clock * 0.7 + j * 2.3),
         })
       })
@@ -441,7 +464,11 @@ Scroll.drama = (() => {
 
   function terrace(ctx) {
     const { scene, imgs, actions, time } = ctx
-    const water = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false })
+    const water = new T.MeshBasicNodeMaterial({
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+    })
     const p = positionWorld.xz
     const wave = texture(imgs.cloud, p.mul(vec2(0.033, 0.31)).add(time.mul(0.048))).r
     const glare = smoothstep(0, 13, positionWorld.x.abs().add(wave.mul(3))).oneMinus()
@@ -456,7 +483,8 @@ Scroll.drama = (() => {
       const x = i * 0.49
       block(scene, lacquer, x, 0.423, -0.65, 0.071, 0.846, 0.07)
       ball(scene, brass, x, 0.93, -0.65, 0.05, 0.06, 0.05)
-      for (const d of [-1, 1]) rod(scene, brass, V(x, 0.18, -0.65), V(x + d * 0.244, 0.731, -0.65), 0.012)
+      for (const d of [-1, 1])
+        rod(scene, brass, V(x, 0.18, -0.65), V(x + d * 0.244, 0.731, -0.65), 0.012)
     }
     for (const s of [-1, 1]) {
       rod(scene, lacquer, V(s * 2.65, 0, -0.31), V(s * 2.65, 5, -0.31), 0.196)

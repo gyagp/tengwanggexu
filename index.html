@@ -9,6 +9,9 @@
       src/cues.js    原文、逐句字幕与朗读时间（秒）
       src/reading.js 译文、背景与拼音
       src/score.js   镜头时间和人物出场
+      src/drama.js   宴席场面、运镜和举杯时机
+      src/actors.js、src/portrait.js   衣袖、手腕、酒盏和面部表情
+      可选建模脚本 atelier.py、anatomy.py、grip.py 需 Blender Python 环境，使用方法见文件开头。
       src/style.css  界面与排版
       assets/        朗读、题字、图标、静态背景与人物网格
       textures/      三维贴图。替换时保留文件名、键名和格式，只更新 base64 之后的图片数据。
@@ -179,7 +182,10 @@
 
     <!-- 朗读时间、脸部和手部网格 -->
     <script defer src="./src/cues.js"></script>
+    <script defer src="./assets/costume.js"></script>
+    <script defer src="./assets/anatomy.js"></script>
     <script defer src="./assets/portraits.js"></script>
+    <script defer src="./assets/grip.js"></script>
     <script defer src="./assets/hands.js"></script>
 
     <!-- 每个文件对应一张三维贴图。使用独立数据脚本以兼容双击本地网页。 -->
@@ -224,6 +230,7 @@
     <script defer src="./src/sound.js"></script>
 
     <!-- 三维场景和页面交互 -->
+    <script defer src="./src/portrait.js"></script>
     <script defer src="./src/actors.js"></script>
     <script defer src="./src/buildings.js"></script>
     <script defer src="./src/life.js"></script>
